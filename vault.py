@@ -1,0 +1,78 @@
+"""Read-only voice directory. Never serves arbitrary paths or model files."""
+import hmac
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import socket
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ROOT = Path('/opt/yajarvis-voices')
+
+
+def read_catalog(path):
+    if path.is_symlink() or path.stat().st_size > 262144:
+        raise ValueError('Invalid catalog')
+    rows = json.loads(path.read_text(encoding='utf-8-sig'))['voices']
+    if not isinstance(rows, list) or len(rows) > 200:
+        raise ValueError('Expected up to 200 voices')
+    index = {}
+    for row in rows:
+        key, name, voice, style = (row[k] for k in ('id', 'name', 'voice', 'style'))
+        if not re.fullmatch('[a-z0-9-]{1,48}', key) or key in index:
+            raise ValueError('Invalid or duplicate id')
+        if not re.fullmatch('[A-Za-z]{1,40}', voice) or not isinstance(name,str) or not 0 < len(name) <= 80:
+            raise ValueError('Invalid voice or name')
+        if not isinstance(style,str) or len(style)>500:
+            raise ValueError('Invalid style')
+        index[key] = dict(id=key,name=name,voice=voice,style=style)
+    return index
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 4
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        auth = self.headers.get('Authorization', '').encode('utf-8')
+        if self.client_address[0] != self.server.peer or not hmac.compare_digest(auth, self.server.auth):
+            return self.send_error(403)
+        try:
+            index = read_catalog(self.server.catalog)
+        except (OSError, ValueError, TypeError, KeyError):
+            return self.send_error(503)
+        if self.path == '/v1/voices':
+            obj = {'voices': [dict(id=k,name=v['name']) for k,v in index.items()]}
+        elif self.path.startswith('/v1/voices/') and self.path[11:] in index:
+            obj = index[self.path[11:]]
+        else:
+            return self.send_error(404)
+        body = json.dumps(obj,ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == '__main__':
+    address, peer = [ipaddress.IPv4Address(os.environ[x]) for x in ('BIND_IP','PEER_IP')]
+    for ip in (address,peer):
+        if not any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
+            raise ValueError('Private IPv4 required')
+    token = (ROOT/'token').read_text().strip()
+    if not re.fullmatch('[a-f0-9]{64}',token):
+        raise ValueError('Invalid token')
+    with HTTPServer((str(address),18765), Handler, bind_and_activate=False) as server:
+        server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, os.environ['WG_DEVICE'].encode()+b'\0')
+        server.server_bind()
+        server.server_activate()
+        server.peer=str(peer)
+        server.auth=('Bearer '+token).encode()
+        server.catalog=ROOT/'catalog/voices.json'
+        read_catalog(server.catalog)
+        server.serve_forever()
