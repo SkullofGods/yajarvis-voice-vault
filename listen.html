@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Реплики Dota 2 · YaJarvis</title>
+<style>
+*{box-sizing:border-box}body{margin:6vh auto;padding:0 22px;max-width:880px;background:#14171b;color:#f8f4ed;font:17px/1.45 system-ui}small{color:#ffb28d;letter-spacing:.09em}h1{margin:10px 0;font-size:clamp(32px,6vw,54px)}p{color:#c7cbd1}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:10px;margin:30px 0}button{border:1px solid #454951;border-radius:12px;background:#20242a;color:inherit;text-align:left;padding:17px;font:inherit;cursor:pointer}button:hover,button[aria-pressed=true]{border-color:#ff946c;background:#352822}span{color:#ffb28d;display:block;font-size:14px;margin-top:6px}a{color:#ffb28d}
+</style>
+<small>YAJARVIS / ЛИЧНАЯ КОЛЛЕКЦИЯ</small><h1>Реплики Dota 2</h1>
+<p>Нажми на героя для прослушивания. Под именем — голосовая команда для колонки. Записи на английском.</p>
+<main></main><p id="status" aria-live="polite"></p>
+<a href="https://huggingface.co/datasets/Sqls1/dota2-sounds">Источник записей · Dota 2 / Valve</a>
+<script>
+const heroes=[['pudge','Pudge','Пудж'],['invoker','Invoker','Инвокер'],['treant','Treant Protector','Дерево'],['axe','Axe','Акс'],['windrunner','Windranger','Виндраннер'],['juggernaut','Juggernaut','Джаггернаут'],['crystalmaiden','Crystal Maiden','Кристалка'],['nevermore','Shadow Fiend','Невермор'],['rubick','Rubick','Рубик'],['lina','Lina','Лина'],['antimage','Anti-Mage','Антимаг'],['hoodwink','Hoodwink','Белка'],['vengefulspirit','Vengeful Spirit · Arcana','Венга']];
+const audio=new Audio();let current;
+function stop(){audio.pause();if(current)current.setAttribute('aria-pressed','false');current=null}
+audio.onended=stop;
+for(const [id,name,call] of heroes){
+ const b=document.createElement('button');b.setAttribute('aria-pressed','false');b.textContent='▶  '+name;
+ const s=document.createElement('span');s.textContent='Реплика Дота '+call;b.append(s);
+ b.onclick=async()=>{const same=current===b;stop();if(same)return;current=b;b.setAttribute('aria-pressed','true');audio.src=id+'.wav';try{await audio.play()}catch(e){if(e.name!=='AbortError'){stop();document.querySelector('#status').textContent='Проверь, что файлы WAV лежат рядом со страницей.'}}};
+ document.querySelector('main').append(b);
+}
+</script></html>

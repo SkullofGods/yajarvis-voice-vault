@@ -15,3 +15,7 @@
 Служба `yajarvis-vault` слушает TCP 18765 только на внутреннем интерфейсе WireGuard. Транспорт защищает туннель; сервер дополнительно проверяет адрес клиента и токен. API читает только `catalog/voices.json`, GET `/v1/voices` даёт названия и ID, GET `/v1/voices/<id>` даёт описание одного голоса. Не публикуйте порт через reverse proxy или Docker. Для остановки: `systemctl disable --now yajarvis-vault`. После пересоздания VPN-контейнера перезапустите `systemctl restart yajarvis-vault`.
 
 Формат каталога см. `voices.json`. Обновляйте через SFTP заменой файла с сохранением прав 0600. Изменения считываются при следующем запросе. Синтез выполняет Gemini; сервер не запускает нейросети и не раздаёт файлы из `models`.
+
+## Реплики Dota 2
+
+`download_dota.py` сохраняет семь архивов сообщества из Hugging Face в `models/dota2` с проверкой SHA-256. Не загружает веса в процесс и не запускает содержимое архивов. `prepare_clips.py <каталог>` на ПК с Python и miniaudio подготавливает 13 реплик из [Sqls1/dota2-sounds](https://huggingface.co/datasets/Sqls1/dota2-sounds) для личного прослушивания. Скопируйте `listen.html` к WAV, а файлы `.pcm` — в `/opt/yajarvis-voices/samples/dota2/` с правами 0600. Запрос `/v1/voices/clip/<id>` возвращает только один PCM16 mono 24 кГц, авторизация та же. Файлы моделей и токен не входят в ZIP плагина.

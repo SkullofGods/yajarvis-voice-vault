@@ -1,5 +1,6 @@
 """Read-only voice directory. Never serves arbitrary paths or model files."""
 import hmac
+import base64
 import ipaddress
 import json
 import os
@@ -44,8 +45,16 @@ class Handler(BaseHTTPRequestHandler):
             index = read_catalog(self.server.catalog)
         except (OSError, ValueError, TypeError, KeyError):
             return self.send_error(503)
-        if self.path == '/v1/voices':
-            obj = {'voices': [dict(id=k,name=v['name']) for k,v in index.items()]}
+        folder=self.server.catalog.parent.parent/'samples'/'dota2'
+        clip=re.fullmatch('/v1/voices/clip/([a-z]{2,32})',self.path)
+        if clip:
+            file=folder/(clip[1]+'.pcm')
+            if file.is_symlink() or not file.is_file() or not 0<file.stat().st_size<700000:
+                return self.send_error(404)
+            obj={'audio':base64.b64encode(file.read_bytes()).decode('ascii'),'rate':24000}
+        elif self.path == '/v1/voices':
+            obj = {'voices': [dict(id=k,name=v['name']) for k,v in index.items()],
+                   'clip_count':sum(1 for f in folder.glob('*.pcm') if f.is_file() and not f.is_symlink())}
         elif self.path.startswith('/v1/voices/') and self.path[11:] in index:
             obj = index[self.path[11:]]
         else:
