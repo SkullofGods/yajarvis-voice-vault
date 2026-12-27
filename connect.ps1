@@ -9,8 +9,6 @@ function CheckPrivate([string]$ip) {
 CheckPrivate $address
 $serverKey=(Select-String -LiteralPath $Config -Pattern '^\s*PublicKey\s*=\s*(\S+)' | Select-Object -First 1).Matches[0].Groups[1].Value
 if ($serverKey -notmatch '^[A-Za-z0-9+/]{43}=$') {throw 'Invalid WireGuard peer public key'}
-$plugin=Join-Path $PSScriptRoot '..\yajarvis-plugin-multi-llm'
-$node=(Get-Command node.exe).Source
 $script="set -eu`numask 077`ncd /opt/yajarvis-voices`necho '$address' >peer`necho '$serverKey' >server.pub`n"
 foreach ($file in 'launch.sh','vault.py','voices.json') {
   $dest=if ($file -eq 'voices.json') {'example.json'} else {$file}
@@ -26,12 +24,7 @@ $result=& ssh @sshArgs "root@$Server" "echo '$payload' | base64 -d | sh -s"
 if ($LASTEXITCODE -ne 0) { throw 'Deployment failed. Check the error above.' }
 $ip=($result | Where-Object { $_ -match '^VAULT_IP=' } | Select-Object -Last 1) -replace '^VAULT_IP=',''
 CheckPrivate $ip
-Push-Location $plugin
-try {
-  & $node private.mjs $ip
-  if ($LASTEXITCODE -ne 0) {throw 'Private build failed'}
-  Compress-Archive -Path dist/private/main.lua,dist/private/plugin.json,icon.svg -DestinationPath dist/jarvis-plugin-private.zip -Force
-  Write-Host 'Built dist/jarvis-plugin-private.zip.'
+  Write-Host "Enter this WireGuard IPv4 in Multi LLM 1.10+ (vault_ip): $ip"
   if ($NoToken) {
     & ssh @sshArgs "root@$Server" 'systemctl is-active yajarvis-vault'
   } else {
@@ -39,4 +32,3 @@ try {
     & ssh @sshArgs "root@$Server" 'systemctl is-active --quiet yajarvis-vault && cat /opt/yajarvis-voices/token'
   }
   if ($LASTEXITCODE -ne 0) { throw 'Vault is not active or SSH failed' }
-} finally { Pop-Location }
