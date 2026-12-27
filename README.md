@@ -14,7 +14,13 @@
 
 Служба `yajarvis-vault` слушает TCP 18765 только на внутреннем интерфейсе WireGuard. Транспорт защищает туннель; сервер дополнительно проверяет адрес клиента и токен. API читает только `catalog/voices.json`, GET `/v1/voices` даёт названия и ID, GET `/v1/voices/<id>` даёт описание одного голоса. Не публикуйте порт через reverse proxy или Docker. Для остановки: `systemctl disable --now yajarvis-vault`. После пересоздания VPN-контейнера перезапустите `systemctl restart yajarvis-vault`.
 
-Формат каталога см. `voices.json`. Обновляйте через SFTP заменой файла с сохранением прав 0600. Изменения считываются при следующем запросе. Синтез выполняет Gemini; сервер не запускает нейросети и не раздаёт файлы из `models`.
+Формат каталога см. `voices.json`. Обновляйте через SFTP заменой файла с сохранением прав 0600. Изменения считываются при следующем запросе. Для этих пресетов синтез выполняет Gemini. Синтез голосов персонажей на VPS работает отдельно.
+
+## Движок персонажей
+
+`POST /v1/voices/speak` принимает JSON с `hero` (`pudge` или `windranger`) и `text` (1–240 символов), требует тот же токен и адрес клиента. Возвращает PCM16 mono LE 24000 Гц. Изолированная служба `yajarvis-tts` отвечает через Unix-сокет, не слушает TCP. Использует один базовый голос одновременно. Проверка: `systemctl status yajarvis-tts`, тест синтеза: `python3 engine/preview.py`. Остановить только движок: `systemctl disable --now yajarvis-tts`.
+
+Для развёртывания в `/opt/yajarvis-tts` нужны Python 3.10, `env` с `piper-tts==1.3.0 onnxruntime==1.22.1 numpy==1.26.4`, `engine.py` и веса из `engine/models.sh`. Референсы: `pudge.raw` и `windranger.raw` (mono PCM16 LE 22050 Гц, до 40 с речи, без заголовков). Использованы [Intod/Pudge_voice](https://huggingface.co/Intod/Pudge_voice) и [KotolGiffMeMana/WindrangerDataset](https://huggingface.co/KotolGiffMeMana/WindrangerDataset). Файлы должны читаться DynamicUser. Установите `engine/yajarvis-tts.service` в `/etc/systemd/system/`, выполните `systemctl daemon-reload` и `systemctl enable --now yajarvis-tts`. Архивы RVC не используются.
 
 ## Реплики Dota 2
 

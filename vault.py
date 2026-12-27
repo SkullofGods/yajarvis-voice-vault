@@ -1,4 +1,4 @@
-"""Read-only voice directory. Never serves arbitrary paths or model files."""
+"""Private voice directory and optional local speech synthesis."""
 import hmac
 import base64
 import ipaddress
@@ -10,6 +10,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = Path('/opt/yajarvis-voices')
+WORKER = '/run/yajarvis-tts/engine.sock'
 
 
 def read_catalog(path):
@@ -37,9 +38,45 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def do_GET(self):
+    def authorized(self):
         auth = self.headers.get('Authorization', '').encode('utf-8')
-        if self.client_address[0] != self.server.peer or not hmac.compare_digest(auth, self.server.auth):
+        return self.client_address[0] == self.server.peer and hmac.compare_digest(auth, self.server.auth)
+
+    def do_POST(self):
+        if not self.authorized():
+            return self.send_error(403)
+        if self.path != '/v1/voices/speak':
+            return self.send_error(404)
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=2048:
+                return self.send_error(413)
+            request=json.loads(self.rfile.read(length))
+            hero,text=request['hero'],request['text']
+            if hero not in ('pudge','windranger') or not isinstance(text,str) or not 0<len(text.strip())<=240:
+                return self.send_error(400)
+        except (KeyError,TypeError,ValueError):
+            return self.send_error(400)
+        try:
+            with socket.socket(socket.AF_UNIX) as worker:
+                worker.settimeout(19)
+                worker.connect(WORKER)
+                worker.sendall(json.dumps(dict(hero=hero,text=text)).encode()+b'\n')
+                with worker.makefile('rb') as output:
+                    pcm=output.read(1250001)
+        except OSError:
+            return self.send_error(503)
+        if not pcm or len(pcm)%2 or len(pcm)>1250000:
+            return self.send_error(502)
+        self.send_response(200)
+        self.send_header('Content-Type','application/octet-stream')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(pcm)))
+        self.end_headers()
+        self.wfile.write(pcm)
+
+    def do_GET(self):
+        if not self.authorized():
             return self.send_error(403)
         try:
             index = read_catalog(self.server.catalog)

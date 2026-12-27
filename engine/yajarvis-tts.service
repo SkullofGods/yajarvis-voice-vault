@@ -1,0 +1,28 @@
+[Unit]
+Description=YaJarvis private Piper and OpenVoice worker
+After=local-fs.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=yajarvis-tts
+RuntimeDirectoryMode=0700
+WorkingDirectory=/opt/yajarvis-tts
+Environment=OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/yajarvis-tts/env/bin/python -u engine.py
+Restart=on-failure
+RestartSec=15
+MemoryMax=850M
+CPUQuota=75%
+Nice=12
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
